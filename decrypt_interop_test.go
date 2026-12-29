@@ -463,6 +463,31 @@ func TestDecryptUnsupportedAlgorithmError(t *testing.T) {
 	}
 }
 
+// TestDecryptRSAOAEPUnsupported checks that an RSAES-OAEP recipient from
+// OpenSSL is reported as an unsupported algorithm, with the matching private
+// key and with another one, and that a certificate the envelope is not
+// addressed to still gets ErrNoRecipient.
+func TestDecryptRSAOAEPUnsupported(t *testing.T) {
+	der, err := os.ReadFile(filepath.Join("testdata", "openssl_rsa_oaep.der"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p7, err := Parse(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, key := loadTestIdentity(t, "recipient")
+	other, otherKey := loadTestIdentity(t, "other")
+	for name, k := range map[string]crypto.PrivateKey{"matching key": key, "other key": otherKey} {
+		if _, err := p7.Decrypt(cert, k); !errors.Is(err, ErrUnsupportedAlgorithm) {
+			t.Errorf("%s: got %v, want ErrUnsupportedAlgorithm", name, err)
+		}
+	}
+	if _, err := p7.Decrypt(other, otherKey); !errors.Is(err, ErrNoRecipient) {
+		t.Errorf("other certificate: got %v, want ErrNoRecipient", err)
+	}
+}
+
 // rc2EncryptedContent builds an RC2-CBC encryptedContentInfo directly, so
 // that parameter and key shapes the encrypt side never produces can be fed
 // to decrypt.
