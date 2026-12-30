@@ -21,7 +21,10 @@ import (
 
 // ErrUnsupportedAlgorithm is returned when the key transport or content
 // encryption algorithm is not one this package implements.
-var ErrUnsupportedAlgorithm = errors.New("pkcs7: cannot decrypt data: only RSA key transport with DES-CBC, DES-EDE3-CBC, AES-CBC, AES-GCM or RC2-CBC content encryption is supported")
+var ErrUnsupportedAlgorithm = errors.New("pkcs7: cannot decrypt data: only RSA PKCS#1 v1.5 key transport with DES-CBC, DES-EDE3-CBC, AES-CBC, AES-GCM or RC2-CBC content encryption is supported")
+
+// oidKeyTransportRSAESOAEP is id-RSAES-OAEP (RFC 8017 A.2.1).
+var oidKeyTransportRSAESOAEP = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 7}
 
 // ErrNotEncryptedContent is returned when attempting to Decrypt data that is not encrypted data
 var ErrNotEncryptedContent = errors.New("pkcs7: content data is a decryptable data type")
@@ -44,6 +47,11 @@ func (p7 *PKCS7) Decrypt(cert *x509.Certificate, pkey crypto.PrivateKey) ([]byte
 	recipient := selectRecipientForCertificate(data.RecipientInfos, cert)
 	if recipient.EncryptedKey == nil {
 		return nil, ErrNoRecipient
+	}
+	// The algorithm identifier is public, so this error reveals nothing about
+	// the RSA padding.
+	if alg := recipient.KeyEncryptionAlgorithm.Algorithm; alg.Equal(oidKeyTransportRSAESOAEP) {
+		return nil, fmt.Errorf("%w: key encryption algorithm %v (RSAES-OAEP)", ErrUnsupportedAlgorithm, alg)
 	}
 	switch priv := pkey.(type) {
 	case *rsa.PrivateKey:
